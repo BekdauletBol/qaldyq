@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qaldyq — which bin does it go in?</title>
+<meta name="description" content="Point your phone at a piece of trash. Qaldyq tells you which of Kazakhstan's three waste fractions it belongs to, on-device, and learns from your corrections.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<style>
+  :root{
+    --ink:#14201a; --muted:#5d6b63; --line:#dfe6e1; --bg:#f6f8f5; --card:#fff;
+    --dry:#2f6fdf; --wet:#3f9d4a; --haz:#d1452f; --accent:#14201a;
+    --r:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:520px;margin:0 auto;padding:16px 16px 48px}
+  header{display:flex;align-items:center;justify-content:space-between;margin:4px 0 14px}
+  .logo{font-weight:800;font-size:22px;letter-spacing:-.02em}
+  .logo span{color:var(--wet)}
+  .lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .lang button{border:0;background:none;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer;color:var(--muted)}
+  .lang button[aria-pressed=true]{background:var(--ink);color:#fff}
+  h1{font-size:26px;line-height:1.15;margin:6px 0 6px;letter-spacing:-.02em}
+  .lead{color:var(--muted);margin:0 0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+  .drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:210px;border:2px dashed var(--line);border-radius:var(--r);background:var(--card);text-align:center;padding:18px;cursor:pointer;position:relative;overflow:hidden}
+  .drop.over{border-color:var(--ink)}
+  .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .drop.has-img svg,.drop.has-img strong,.drop.has-img .small{display:none}
+  .drop .again{display:none;position:absolute;right:10px;bottom:10px;background:rgba(20,32,26,.8);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:650}
+  .drop.has-img .again{display:block}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:13px 18px;font:inherit;font-weight:650;cursor:pointer;background:var(--ink);color:#fff;min-height:48px}
+  .btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .status{font-size:14px;color:var(--muted);margin:8px 0 0;min-height:20px}
+  .result{display:none}
+  .result.show{display:block}
+  .verdict{border-radius:var(--r);color:#fff;padding:18px 18px 16px}
+  .verdict .k{font-size:13px;opacity:.85;text-transform:uppercase;letter-spacing:.06em}
+  .verdict .f{font-size:34px;font-weight:800;line-height:1.05;margin:2px 0 6px}
+  .verdict .bin{font-size:15px;opacity:.95}
+  .unsure{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+  .tip{font-size:17px;margin:14px 2px 6px}
+  .why{font-size:14px;color:var(--muted)}
+  .bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0 2px}
+  .bar i{display:block;height:100%;background:var(--ink)}
+  details{margin-top:10px}
+  summary{cursor:pointer;font-size:14px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+  td{padding:5px 0;border-bottom:1px solid var(--line)}
+  td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  .fix{margin-top:14px}
+  .fix p{margin:0 0 8px;font-weight:650}
+  .pill{border:0;border-radius:999px;padding:10px 14px;font:inherit;font-weight:650;color:#fff;cursor:pointer;min-height:44px}
+  .pill.dry{background:var(--dry)} .pill.wet{background:var(--wet)} .pill.hazardous{background:var(--haz)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+  .stats b{display:block;font-size:24px}
+  .stats span{font-size:12px;color:var(--muted)}
+  .legend{display:grid;gap:10px}
+  .legend div{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+  .dot{width:14px;height:14px;border-radius:4px;flex:none;margin-top:3px}
+  .small{font-size:13px;color:var(--muted)}
+  .learned{display:none;margin-top:10px;font-size:14px;background:#fff7d6;border-radius:10px;padding:8px 10px}
+  .samples{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;margin-top:10px}
+  .samples button{flex:none;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:4px;cursor:pointer;width:76px;font:inherit;font-size:11px;color:var(--muted)}
+  .samples img{display:block;width:66px;height:66px;object-fit:cover;border-radius:8px;margin-bottom:3px}
+  .credit{font-size:11px;color:var(--muted);margin:6px 2px 0}
+  .credit a{color:inherit}
+  footer{margin-top:22px;font-size:13px;color:var(--muted)}
+  footer a{color:inherit}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">Qal<span>dyq</span></div>
+    <div class="lang" role="group" aria-label="Language">
+      <button data-lang="en" aria-pressed="true">EN</button>
+      <button data-lang="ru" aria-pressed="false">RU</button>
+    </div>
+  </header>
+
+  <h1 data-t="h1">Which bin does it go in?</h1>
+  <p class="lead" data-t="lead">Take a photo of any item. Qaldyq sorts it into Kazakhstan's three waste fractions, right on your phone. No upload, no account.</p>
+
+  <label class="drop" id="drop">
+    <input id="file" class="sr" type="file" accept="image/*" capture="environment">
+    <img id="preview" alt="" hidden>
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+    <strong data-t="snap">Take or choose a photo</strong>
+    <span class="small" data-t="snapHint">One item, close up, plain background works best.</span>
+    <span class="again" data-t="again">New photo</span>
+  </label>
+  <p class="small" style="margin:10px 0 0" data-t="samplesTitle">No trash at hand? Try a sample:</p>
+  <div class="samples" id="samples"></div>
+  <p class="credit" id="credit"></p>
+  <p class="status" id="status" aria-live="polite"></p>
+
+  <section class="result" id="result" aria-live="polite">
+    <div class="verdict" id="verdict">
+      <div class="k" id="vk"></div>
+      <div class="f" id="vf"></div>
+      <div class="bin" id="vbin"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="tip" id="tip"></div>
+      <div class="why" id="why"></div>
+      <div class="bar"><i id="conf"></i></div>
+      <div class="learned" id="learned"></div>
+      <details>
+        <summary data-t="whyTitle">Why this answer?</summary>
+        <table id="preds"></table>
+        <p class="small" id="mass"></p>
+      </details>
+      <div class="fix">
+        <p id="fixQ" data-t="fixQ">Wrong bin? Teach Qaldyq:</p>
+        <div class="row" id="fixBtns"></div>
+        <p class="small" id="fixNote" style="margin-top:8px;font-weight:400"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <strong data-t="statsTitle">Sorted on this phone</strong>
+    <div class="stats" style="margin-top:10px">
+      <div><b id="sDry">0</b><span data-t="dry">Dry</span></div>
+      <div><b id="sWet">0</b><span data-t="wet">Wet</span></div>
+      <div><b id="sHaz">0</b><span data-t="hazardous">Hazardous</span></div>
+    </div>
+    <p class="small" id="kept" style="margin:10px 0 0"></p>
+    <p class="small" id="taught" style="margin:4px 0 0"></p>
+  </section>
+
+  <section class="card legend">
+    <strong data-t="rulesTitle">The three fractions</strong>
+    <div><i class="dot" style="background:var(--dry)"></i><span data-t="ruleDry">Dry: paper, cardboard, metal, plastic, glass bottles and jars. Empty and clean.</span></div>
+    <div><i class="dot" style="background:var(--wet)"></i><span data-t="ruleWet">Wet: food, organics and everything else that is not dry or hazardous.</span></div>
+    <div><i class="dot" style="background:var(--haz)"></i><span data-t="ruleHaz">Hazardous: electronics, batteries, mercury lamps and thermometers, medicines and medical waste. Never in the yard bins.</span></div>
+    <p class="small" style="margin:0" data-t="ruleSrc">Based on Kazakhstan's separate-collection requirements, as amended on 9 November 2026.</p>
+  </section>
+
+  <footer>
+    <p data-t="privacy">Your photos never leave your device. The model (MobileNet) runs in the browser; corrections are stored only in this browser.</p>
+    <p><button class="btn ghost" id="reset" style="min-height:36px;padding:6px 12px;font-size:13px" data-t="reset">Clear my data</button></p>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script type="module">
+import { FRACTIONS, CLASS_MAP, decide, knn, compact, baseName } from './sorting.js';
+
+const I18N = {
+  en: {
+    h1: 'Which bin does it go in?',
+    lead: "Take a photo of any item. Qaldyq sorts it into Kazakhstan's three waste fractions, right on your phone. No upload, no account.",
+    snap: 'Take or choose a photo', snapHint: 'One item, close up, plain background works best.',
+    loading: 'Loading the model (about 15 MB, once)…', ready: 'Ready.', thinking: 'Looking…', failed: 'Could not load the model. Check your connection and reload.',
+    goesTo: 'Goes to', notSure: 'Not sure', notSureBin: "I won't guess: a wrong guess can spoil a whole bin of recyclables.",
+    notSureTip: 'Which fraction is it? Your answer teaches Qaldyq for next time.',
+    looksLike: (l, p) => `Looks like: ${l} (${p}%)`, nothing: 'Nothing I recognise as household waste.',
+    whyTitle: 'Why this answer?', mass: (c) => `${c}% of the model's top-5 belief maps to items I know.`,
+    fixQ: 'Wrong bin? Teach Qaldyq:', unsureQ: 'Help me learn — which bin?',
+    taughtNote: (f) => `Saved. Similar photos will now go to ${f}.`,
+    learnedFrom: (l, s) => `Answered from your own correction (“${l}”, ${s}% similar).`,
+    statsTitle: 'Sorted on this phone', dry: 'Dry', wet: 'Wet', hazardous: 'Hazardous',
+    kept: (n) => n ? `${n} item${n>1?'s':''} kept out of the dry bin, where they would contaminate recyclables.` : '',
+    taught: (n) => n ? `Qaldyq learned ${n} correction${n>1?'s':''} from you.` : '',
+    rulesTitle: 'The three fractions',
+    ruleDry: 'Dry: paper, cardboard, metal, plastic, glass bottles and jars. Empty and clean.',
+    ruleWet: 'Wet: food, organics and everything else that is not dry or hazardous.',
+    ruleHaz: 'Hazardous: electronics, batteries, mercury lamps and thermometers, medicines and medical waste. Never in the yard bins.',
+    ruleSrc: "Based on Kazakhstan's separate-collection requirements, as amended on 9 November 2026.",
+    privacy: 'Your photos never leave your device. The model (MobileNet) runs in the browser; corrections are stored only in this browser.',
+    reset: 'Clear my data', resetDone: 'Cleared.', again: 'New photo', samplesTitle: 'No trash at hand? Try a sample:',
+    generic: { dry: 'Empty and clean it first.', wet: 'Wet waste. Food and dirty items never go in the dry bin.', hazardous: 'Take it to a drop-off point. Never in the yard bins.' },
+  },
+  ru: {
+    h1: 'В какой бак это выбросить?',
+    lead: 'Сфотографируйте вещь. Qaldyq определит одну из трёх фракций отходов Казахстана прямо на телефоне. Без загрузки фото и без регистрации.',
+    snap: 'Сделать или выбрать фото', snapHint: 'Один предмет, крупно, на простом фоне.',
+    loading: 'Загружаю модель (около 15 МБ, один раз)…', ready: 'Готово.', thinking: 'Смотрю…', failed: 'Не удалось загрузить модель. Проверьте интернет и обновите страницу.',
+    goesTo: 'Куда', notSure: 'Не уверен', notSureBin: 'Не буду гадать: одна ошибка может испортить целый бак вторсырья.',
+    notSureTip: 'Какая это фракция? Ваш ответ научит Qaldyq на будущее.',
+    looksLike: (l, p) => `Похоже на: ${l} (${p}%)`, nothing: 'Не вижу здесь знакомых бытовых отходов.',
+    whyTitle: 'Почему такой ответ?', mass: (c) => `${c}% уверенности модели (топ-5) приходится на знакомые предметы.`,
+    fixQ: 'Не тот бак? Научите Qaldyq:', unsureQ: 'Помогите — какой бак?',
+    taughtNote: (f) => `Сохранено. Похожие фото теперь пойдут в «${f}».`,
+    learnedFrom: (l, s) => `Ответ по вашей прошлой подсказке («${l}», сходство ${s}%).`,
+    statsTitle: 'Рассортировано на этом телефоне', dry: 'Сухие', wet: 'Мокрые', hazardous: 'Опасные',
+    kept: (n) => n ? `Не попало в бак для сухих, где испортило бы вторсырьё: ${n}.` : '',
+    taught: (n) => n ? `Qaldyq выучил ваших подсказок: ${n}.` : '',
+    rulesTitle: 'Три фракции',
+    ruleDry: 'Сухие: бумага, картон, металл, пластик, стеклянные бутылки и банки. Пустые и чистые.',
+    ruleWet: 'Мокрые: пищевые отходы, органика и всё прочее, что не сухое и не опасное.',
+    ruleHaz: 'Опасные: электроника, батарейки, ртутные лампы и градусники, лекарства и медицинские отходы. Никогда в дворовые баки.',
+    ruleSrc: 'По требованиям к раздельному сбору РК в редакции от 9 ноября 2026 года.',
+    privacy: 'Фото не покидают устройство. Модель (MobileNet) работает в браузере; подсказки хранятся только в этом браузере.',
+    reset: 'Стереть мои данные', resetDone: 'Стёрто.', again: 'Новое фото', samplesTitle: 'Нет мусора под рукой? Попробуйте пример:',
+    generic: { dry: 'Сначала опустошите и очистите.', wet: 'Мокрые отходы. Еда и грязное — никогда в сухие.', hazardous: 'Сдайте в пункт приёма. Никогда в дворовые баки.' },
+  },
+};
+
+// ---- storage (wrapped: some browsers block it) ----
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('qaldyq:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('qaldyq:' + k, JSON.stringify(v)); } catch {} },
+};
+
+let lang = store.get('lang', (navigator.language || 'en').startsWith('ru') ? 'ru' : 'en');
+let examples = store.get('examples', []);           // [{vec, fraction, label}]
+let stats = store.get('stats', { dry: 0, wet: 0, hazardous: 0 });
+let model = null, last = null;                       // last = { vec, decision, counted }
+
+const $ = (id) => document.getElementById(id);
+const t = (k, ...a) => { const v = I18N[lang][k]; return typeof v === 'function' ? v(...a) : v; };
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('.lang button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === lang));
+  renderStats();
+  renderSamples();
+  if (last) render(last.decision);
+}
+document.querySelectorAll('.lang button').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; store.set('lang', lang); applyLang(); }));
+
+function renderStats() {
+  $('sDry').textContent = stats.dry; $('sWet').textContent = stats.wet; $('sHaz').textContent = stats.hazardous;
+  $('kept').textContent = t('kept', stats.wet + stats.hazardous);
+  $('taught').textContent = t('taught', examples.length);
+}
+
+function count(fraction) {
+  if (!last || last.counted === fraction) return;
+  if (last.counted) stats[last.counted] = Math.max(0, stats[last.counted] - 1);  // a correction moves the item
+  stats[fraction]++; last.counted = fraction; store.set('stats', stats); renderStats();
+}
+
+function render(d) {
+  $('result').classList.add('show');
+  const v = $('verdict');
+  if (d.status === 'unsure') {
+    v.className = 'verdict unsure'; v.style.background = '';
+    $('vk').textContent = ''; $('vf').textContent = t('notSure'); $('vbin').textContent = t('notSureBin');
+    $('tip').textContent = t('notSureTip');
+    $('fixQ').textContent = t('unsureQ');
+  } else {
+    const F = FRACTIONS[d.fraction];
+    v.className = 'verdict'; v.style.background = F.color;
+    $('vk').textContent = t('goesTo'); $('vf').textContent = F[lang].name; $('vbin').textContent = F[lang].bin;
+    $('tip').textContent = d.best?.tip?.[lang] || I18N[lang].generic[d.fraction];
+    $('fixQ').textContent = t('fixQ');
+  }
+  $('why').textContent = d.source === 'learned' ? '' : d.best ? t('looksLike', d.best.label, Math.round(d.best.probability * 100)) : t('nothing');
+  $('conf').style.width = Math.round((d.status === 'ok' ? d.confidence : 0) * 100) + '%';
+  const lr = $('learned');
+  if (d.source === 'learned') { lr.style.display = 'block'; lr.textContent = t('learnedFrom', d.best.label === '__mine' ? (lang === 'ru' ? 'похожая вещь' : 'a similar item') : d.best.label, Math.round(d.similarity * 100)); }
+  else lr.style.display = 'none';
+  $('preds').innerHTML = '';
+  for (const p of d.predictions || []) {
+    const item = CLASS_MAP[baseName(p.className)];
+    const tr = document.createElement('tr');
+    const tag = item ? ` → ${FRACTIONS[item.fraction][lang].name}` : '';
+    tr.innerHTML = `<td></td><td>${Math.round(p.probability * 100)}%</td>`;
+    tr.firstChild.textContent = baseName(p.className) + tag;
+    $('preds').appendChild(tr);
+  }
+  $('mass').textContent = d.coverage != null ? t('mass', Math.round(d.coverage * 100)) : '';
+  const btns = $('fixBtns'); btns.innerHTML = '';
+  for (const f of ['dry', 'wet', 'hazardous']) {
+    if (d.status === 'ok' && f === d.fraction) continue;
+    const b = document.createElement('button');
+    b.className = 'pill ' + f; b.textContent = FRACTIONS[f][lang].name;
+    b.addEventListener('click', () => teach(f));
+    btns.appendChild(b);
+  }
+}
+
+function teach(fraction) {
+  if (!last?.vec) return;
+  const label = (last.decision.status === 'ok' && last.decision.best?.label) || '__mine';
+  examples.push({ vec: compact(last.vec), fraction, label });
+  if (examples.length > 200) examples.shift();       // keep storage small (~8 KB each)
+  store.set('examples', examples);
+  count(fraction);
+  last.decision = { ...last.decision, status: 'ok', fraction, confidence: 1, best: { ...(last.decision.best || {}), label, tip: CLASS_MAP[label]?.fraction === fraction ? CLASS_MAP[label].tip : null } };
+  render(last.decision);
+  $('why').textContent = '';
+  $('fixNote').textContent = t('taughtNote', FRACTIONS[fraction][lang].name);
+}
+
+async function loadModel() {
+  $('status').textContent = t('loading');
+  try {
+    await tf.ready();
+    model = await mobilenet.load({ version: 2, alpha: 1.0 });
+    $('status').textContent = t('ready');
+  } catch (e) {
+    console.error(e); $('status').textContent = t('failed');
+  }
+}
+
+async function analyse(img) {
+  if (!model) await loadModel();
+  if (!model) return;
+  $('status').textContent = t('thinking'); $('fixNote').textContent = '';
+  const predictions = await model.classify(img, 5);
+  const emb = model.infer(img, true);
+  const vec = Array.from(await emb.data()); emb.dispose();
+  const personal = knn(vec, examples);
+  let decision;
+  if (personal) {
+    const tip = CLASS_MAP[personal.label]?.fraction === personal.fraction ? CLASS_MAP[personal.label].tip : null;
+    decision = { status: 'ok', source: 'learned', fraction: personal.fraction, confidence: 1, similarity: personal.similarity,
+                 best: { label: personal.label, probability: personal.similarity, tip }, predictions, coverage: null };
+  } else {
+    decision = { ...decide(predictions), predictions, source: 'model' };
+  }
+  last = { vec, decision, counted: null };
+  render(decision);
+  if (decision.status === 'ok') count(decision.fraction);
+  $('status').textContent = '';
+}
+
+
+// Sample photos from Wikimedia Commons (openly licensed), so anyone can try the app without trash at hand.
+const W = 'https://upload.wikimedia.org/wikipedia/commons/thumb/';
+const SAMPLES = [
+  { id: 'bottle', en: 'Bottle', ru: 'Бутылка', src: W + 'd/d4/Plastic_bottle.jpg/500px-Plastic_bottle.jpg', page: 'https://commons.wikimedia.org/wiki/File:Plastic_bottle.jpg', by: 'Nicole Gordine', lic: 'CC BY 3.0' },
+  { id: 'banana', en: 'Banana', ru: 'Банан', src: W + 'd/d5/Banana_%28white_background%29_smn.jpg/500px-Banana_%28white_background%29_smn.jpg', page: 'https://commons.wikimedia.org/wiki/File:Banana_(white_background)_smn.jpg', by: 'Justus Blümer / Kimberli', lic: 'CC BY-SA 4.0' },
+  { id: 'phones', en: 'Old phones', ru: 'Телефоны', src: W + 'c/c6/Handy_schrott_mobile_phone_scrap.jpg/500px-Handy_schrott_mobile_phone_scrap.jpg', page: 'https://commons.wikimedia.org/wiki/File:Handy_schrott_mobile_phone_scrap.jpg', by: 'MikroLogika', lic: 'CC BY-SA 3.0' },
+  { id: 'mug', en: 'Mug', ru: 'Кружка', src: W + 'e/eb/Coffee_mug_on_table.jpg/500px-Coffee_mug_on_table.jpg', page: 'https://commons.wikimedia.org/wiki/File:Coffee_mug_on_table.jpg', by: 'Adam S. Keck', lic: 'CC BY-SA 4.0' },
+  { id: 'wine', en: 'Wine bottle', ru: 'Вино', src: W + '6/65/Pont_of_wine_bottle.jpg/500px-Pont_of_wine_bottle.jpg', page: 'https://commons.wikimedia.org/wiki/File:Pont_of_wine_bottle.jpg', by: 'Patrick Heusser', lic: 'CC BY 3.0' },
+  { id: 'can', en: 'Soda can', ru: 'Банка', src: W + '9/9f/Can_of_Diet_Sierra_Mist_lemon-lime_soda%2C_2011.jpg/500px-Can_of_Diet_Sierra_Mist_lemon-lime_soda%2C_2011.jpg', page: 'https://commons.wikimedia.org/wiki/File:Can_of_Diet_Sierra_Mist_lemon-lime_soda,_2011.jpg', by: 'DimiTalen', lic: 'CC0' },
+  { id: 'batteries', en: 'Batteries', ru: 'Батарейки', src: W + '5/55/IKEA_LADDA_rechargeable_AA-batteries.jpg/500px-IKEA_LADDA_rechargeable_AA-batteries.jpg', page: 'https://commons.wikimedia.org/wiki/File:IKEA_LADDA_rechargeable_AA-batteries.jpg', by: 'RAIL P', lic: 'CC0' },
+];
+function renderSamples() {
+  const box = $('samples'); box.innerHTML = '';
+  for (const s of SAMPLES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.sample = s.id;
+    const im = document.createElement('img'); im.src = s.src; im.alt = ''; im.loading = 'lazy';
+    b.append(im, document.createTextNode(s[lang]));
+    b.addEventListener('click', () => loadSample(s));
+    box.appendChild(b);
+  }
+}
+function loadSample(s) {
+  const img = $('preview');
+  img.crossOrigin = 'anonymous';               // Wikimedia sends CORS headers, so the model can read the pixels
+  img.onload = () => analyse(img);
+  img.onerror = () => { $('status').textContent = lang === 'ru' ? 'Не удалось загрузить пример.' : 'Could not load the sample.'; };
+  img.src = s.src; img.hidden = false; drop.classList.add('has-img');
+  const c = $('credit'); c.textContent = '';
+  const a = document.createElement('a'); a.href = s.page; a.target = '_blank'; a.rel = 'noopener';
+  a.textContent = `${s.by}, ${s.lic}, Wikimedia Commons`;
+  c.append(lang === 'ru' ? 'Фото: ' : 'Photo: ', a);
+}
+
+function handleFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  const img = $('preview');
+  img.onload = () => analyse(img);
+  img.removeAttribute('crossorigin'); $('credit').textContent = '';
+  img.src = url; img.hidden = false; drop.classList.add('has-img');
+}
+
+$('file').addEventListener('change', (e) => handleFile(e.target.files[0]));
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => handleFile(e.dataTransfer.files[0]));
+$('reset').addEventListener('click', () => {
+  examples = []; stats = { dry: 0, wet: 0, hazardous: 0 };
+  store.set('examples', examples); store.set('stats', stats); renderStats();
+  $('status').textContent = t('resetDone');
+});
+
+applyLang();
+loadModel();
+</script>
+</body>
+</html>
