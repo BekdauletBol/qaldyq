@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qaldyq accuracy benchmark</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 20px; color: #1c2a22; background: #f6f4ee; }
+  h1 { font-size: 28px; margin-bottom: 4px; }
+  table { border-collapse: collapse; margin: 16px 0; width: 100%; background: #fff; }
+  th, td { border: 1px solid #d8d4c8; padding: 6px 10px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  .muted { color: #67706a; }
+  button { font: inherit; padding: 10px 18px; border-radius: 10px; border: 0; background: #1f5f3f; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  #log { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Qaldyq accuracy benchmark</h1>
+<p class="muted">Runs the same model and the same decision rules as the app, in your browser, on every photo of the public
+<a href="https://github.com/garythung/trashnet">TrashNet</a> dataset (Gary Thung and Mindy Yang, 2,527 photos).
+Cardboard, glass, metal, paper and plastic belong in the <b>dry</b> bin; TrashNet's "trash" class (mixed non-recyclables) belongs in the <b>wet</b> bin.
+TrashNet has no hazardous items, so this page does not measure the hazardous rule.</p>
+<p><button id="run">Run benchmark</button> <span id="status" class="muted"></span></p>
+<div id="out"></div>
+<div id="log"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script type="module">
+import { decide } from './sorting.js';
+
+const ZIP = 'https://raw.githubusercontent.com/garythung/trashnet/master/data/dataset-resized.zip';
+const TRUTH = { cardboard: 'dry', glass: 'dry', metal: 'dry', paper: 'dry', plastic: 'dry', trash: 'wet' };
+const COLS = ['dry', 'wet', 'hazardous', 'unsure'];
+const $ = (id) => document.getElementById(id);
+
+async function run() {
+  $('run').disabled = true;
+  $('status').textContent = 'Loading model…';
+  const model = await mobilenet.load({ version: 2, alpha: 1.0 });
+  $('status').textContent = 'Downloading TrashNet (43 MB)…';
+  const zip = await JSZip.loadAsync(await (await fetch(ZIP)).arrayBuffer());
+  const files = Object.values(zip.files).filter((f) => !f.dir && /\.jpg$/i.test(f.name) && !f.name.includes('__MACOSX'));
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  const rows = {}, items = [];
+  const t0 = performance.now();
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const cls = f.name.split('/').slice(-2, -1)[0];
+    if (!(cls in TRUTH)) continue;
+    const url = URL.createObjectURL(await f.async('blob'));
+    const img = new Image();
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = bad; img.src = url; });
+    const preds = await model.classify(img, 5);
+    URL.revokeObjectURL(url);
+    const d = decide(preds);
+    const got = d.status === 'ok' ? d.fraction : 'unsure';
+    (rows[cls] ||= { n: 0, dry: 0, wet: 0, hazardous: 0, unsure: 0 });
+    rows[cls].n++; rows[cls][got]++;
+    items.push({ file: f.name.split('/').pop(), cls, truth: TRUTH[cls], got, top: preds[0].className, p: +preds[0].probability.toFixed(3) });
+    if (i % 25 === 0) $('status').textContent = `${i + 1} / ${files.length} photos`;
+  }
+  const ms = (performance.now() - t0) / items.length;
+  const tot = { n: items.length, answered: 0, correct: 0, wrong: 0 };
+  for (const it of items) {
+    if (it.got === 'unsure') continue;
+    tot.answered++;
+    if (it.got === it.truth) tot.correct++; else tot.wrong++;
+  }
+  const summary = {
+    dataset: 'TrashNet dataset-resized (all photos)', photos: tot.n,
+    answered_share: +(tot.answered / tot.n).toFixed(3),
+    accuracy_when_answered: +(tot.correct / tot.answered).toFixed(3),
+    wrong_bin_share_of_all: +(tot.wrong / tot.n).toFixed(3),
+    ms_per_photo: Math.round(ms), user_agent: navigator.userAgent, run_at: new Date().toISOString(), rows,
+  };
+  window.__bench = { summary, items };
+  const pct = (x) => (100 * x).toFixed(1) + '%';
+  let html = `<p><b>${tot.n}</b> photos · answered <b>${pct(summary.answered_share)}</b> · correct when answered <b>${pct(summary.accuracy_when_answered)}</b>
+    · wrong bin <b>${pct(summary.wrong_bin_share_of_all)}</b> of all photos · ${Math.round(ms)} ms per photo on this device</p>
+    <table><tr><th>TrashNet class (correct bin)</th><th>photos</th><th>dry</th><th>wet</th><th>hazardous</th><th>not sure</th></tr>`;
+  for (const [cls, r] of Object.entries(rows)) {
+    html += `<tr><td>${cls} (${TRUTH[cls]})</td><td>${r.n}</td>` + COLS.map((c) => `<td${c === TRUTH[cls] ? ' style="font-weight:700"' : ''}>${r[c]}</td>`).join('') + '</tr>';
+  }
+  html += '</table><p><button id="dl">Download results (JSON)</button></p>';
+  $('out').innerHTML = html;
+  $('dl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(window.__bench, null, 1)], { type: 'application/json' }));
+    a.download = 'qaldyq-trashnet-benchmark.json'; a.click();
+  };
+  $('status').textContent = 'Done.';
+}
+$('run').onclick = () => run().catch((e) => { $('status').textContent = 'Failed: ' + e.message; console.error(e); });
+</script>
+</body>
+</html>
